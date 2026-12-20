@@ -551,6 +551,12 @@
           "url": "https://javascript.info/promise-basics",
           "type": "docs",
           "free": true
+        },
+        {
+          "title": "Implement Promise.all with eight browser tests",
+          "url": "https://jsprep.pro/javascript-polyfill-questions/promise-all",
+          "type": "tool",
+          "free": true
         }
       ],
       "children": [
