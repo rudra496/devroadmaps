@@ -3,9 +3,12 @@
 const FORUM_STORAGE_KEY = 'devroadmaps_forum';
 
 function escapeHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 const FORUM_CATEGORIES = ['General', 'Help', 'Show & Tell', 'Feedback', 'Resources'];
 
@@ -14,7 +17,10 @@ const DEFAULT_POSTS = [];
 function getPosts() {
   try {
     const data = localStorage.getItem(FORUM_STORAGE_KEY);
-    return data ? JSON.parse(data) : [...DEFAULT_POSTS];
+    const posts = data ? JSON.parse(data, (key, value) =>
+      key === '__proto__' || key === 'constructor' || key === 'prototype' ? undefined : value
+    ) : [...DEFAULT_POSTS];
+    return Array.isArray(posts) ? posts.filter(post => post && typeof post === 'object' && !Array.isArray(post)) : [...DEFAULT_POSTS];
   } catch {
     return [...DEFAULT_POSTS];
   }
@@ -60,6 +66,7 @@ function timeAgo(dateStr) {
 }
 
 function renderForum(containerId, filterCategory) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(containerId)) return;
   const container = document.getElementById(containerId);
   if (!container) return;
 
@@ -73,7 +80,7 @@ function renderForum(containerId, filterCategory) {
       <div class="forum-filters">
         <button class="forum-filter active" onclick="filterForum('All', '${containerId}')">All</button>
         ${FORUM_CATEGORIES.map(cat =>
-          `<button class="forum-filter" onclick="filterForum('${cat}', '${containerId}')">${cat}</button>`
+          `<button class="forum-filter" onclick="filterForum('${cat}', '${containerId}')">${escapeHtml(cat)}</button>`
         ).join('')}
       </div>
       <button class="forum-new-post" onclick="showNewPostForm()">+ New Post</button>
@@ -92,19 +99,19 @@ function renderForum(containerId, filterCategory) {
     </div>
     <div class="forum-posts">
       ${posts.slice(0, 20).map(post => `
-        <div class="forum-post" data-category="${post.category}">
-          <div class="post-avatar"><img src="${post.avatar}" alt="${post.author}" onerror="this.style.display='none'"></div>
+        <div class="forum-post" data-category="${escapeHtml(FORUM_CATEGORIES.includes(post.category) ? post.category : 'General')}">
+          <div class="post-avatar"><img src="${escapeHtml(safeUrl(post.avatar) || '')}" alt="${escapeHtml(post.author || 'anonymous')}" onerror="this.style.display='none'"></div>
           <div class="post-content">
             <div class="post-meta">
-              <span class="post-category-tag">${escapeHtml(post.category)}</span>
+              <span class="post-category-tag">${escapeHtml(FORUM_CATEGORIES.includes(post.category) ? post.category : 'General')}</span>
               <span class="post-author-name">${escapeHtml(post.author)}</span>
               <span class="post-time">${timeAgo(post.timestamp)}</span>
             </div>
             <h3 class="post-title">${escapeHtml(post.title)}</h3>
             <p class="post-message">${escapeHtml(post.message)}</p>
             <div class="post-actions">
-              <button onclick="likePost(${post.id}); renderForum('${containerId}')">❤️ ${post.likes || 0}</button>
-              <span>💬 ${post.replies || 0}</span>
+              <button onclick="likePost(${Number.isSafeInteger(Number(post.id)) ? Number(post.id) : 0}); renderForum('${containerId}')">❤️ ${Math.max(0, Number(post.likes) || 0)}</button>
+              <span>💬 ${Math.max(0, Number(post.replies) || 0)}</span>
             </div>
           </div>
         </div>

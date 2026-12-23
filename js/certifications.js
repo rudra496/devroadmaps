@@ -69,7 +69,7 @@ const CERTIFICATIONS = [
     color: "#C8102E",
     roadmaps: ["cybersecurity"],
     requiredNodes: [
-      { roadmap: "cybersecurity", nodeIds: ["sec-networking", "sec-linux", "sec-web-fundamentals", "sec-owasp", "sec-crypto", "sec-wireless", "sec-identity"] }
+      { roadmap: "cybersecurity", nodeIds: ["sec-networking", "sec-linux", "sec-web-fundamentals", "sec-owasp", "sec-crypto", "sec-wireless", "sec-iam"] }
     ],
     totalStudyHours: 60,
     examCode: "SY0-701",
@@ -109,12 +109,17 @@ const CERTIFICATIONS = [
 const DEVROADMAPS_STUDY_PROGRESS_KEY = 'devroadmaps_user_study_progress_v3';
 
 function getStudyProgressData() {
-  try {
-    const raw = localStorage.getItem(DEVROADMAPS_STUDY_PROGRESS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
+  const stored = readStoredJSON(DEVROADMAPS_STUDY_PROGRESS_KEY, {});
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+  return Object.fromEntries(CERTIFICATIONS.flatMap(cert => {
+    const progress = stored[cert.id];
+    if (!progress || typeof progress !== 'object' || Array.isArray(progress)) return [];
+    return [[cert.id, {
+      startedAt: typeof progress.startedAt === 'string' ? progress.startedAt : '',
+      completedNodes: Array.isArray(progress.completedNodes) ? progress.completedNodes.filter(id => typeof id === 'string') : [],
+      studyHours: clampInt(progress.studyHours, 0, cert.totalStudyHours)
+    }]];
+  }));
 }
 
 function saveStudyProgressData(progressMap) {
@@ -146,7 +151,7 @@ function getCertProgress(certId) {
   if (!cert || !tracked[certId]) return 0;
 
   const totalRequired = cert.requiredNodes.reduce((sum, r) => sum + r.nodeIds.length, 0);
-  const completed = tracked[certId].completedNodes.length;
+  const completed = clampInt(tracked[certId].completedNodes.length, 0, totalRequired);
   return Math.round((completed / totalRequired) * 100);
 }
 
@@ -214,9 +219,9 @@ function toggleCert(certId) {
   } else {
     startTracking(certId);
   }
-  renderCertifications('certifications');
+  renderCertifications('certifications-list');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  renderCertifications('certifications');
+  renderCertifications('certifications-list');
 });

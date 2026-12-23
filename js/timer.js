@@ -12,10 +12,13 @@ let timerRoadmap = '';
 let timerMode = 'work'; // 'work' or 'break'
 
 function getStudyTime() {
-  return JSON.parse(localStorage.getItem('devroadmaps-study-time') || '{}');
+  const stored = readStoredJSON('devroadmaps-study-time', {});
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+  return Object.fromEntries(Object.entries(stored).filter(([, seconds]) => Number.isFinite(seconds) && seconds >= 0));
 }
 
 function addStudyTime(roadmap, seconds) {
+  if (!isValidRoadmapSlug(roadmap) || !Number.isFinite(seconds) || seconds <= 0) return;
   const times = getStudyTime();
   times[roadmap] = (times[roadmap] || 0) + seconds;
   localStorage.setItem('devroadmaps-study-time', JSON.stringify(times));
@@ -69,6 +72,7 @@ function startTimer(roadmap) {
         timerInterval = setInterval(tick, 1000);
       } else {
         timerMode = 'work';
+        timerSeconds = POMODORO_WORK;
         alert('Break over! Ready for another session?');
         resetTimerUI();
       }
@@ -144,7 +148,8 @@ async function checkAchievements() {
   let startedRoadmaps = 0;
 
   for (const slug of ROADMAP_SLUGS) {
-    const progress = JSON.parse(localStorage.getItem(`progress-${slug}`) || '{}');
+    const stored = readStoredJSON(`progress-${slug}`, {});
+    const progress = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
     const completed = Object.values(progress).filter(v => v).length;
     totalCompleted += completed;
     if (completed > 0) startedRoadmaps++;
@@ -162,35 +167,34 @@ async function checkAchievements() {
   if (startedRoadmaps >= 5) achievements.push('five_roadmaps');
 
   // Streak achievements
-  try {
-    const streakData = JSON.parse(localStorage.getItem('devroadmaps-streak') || '{"current":0}');
-    if (streakData.current >= 3) achievements.push('streak_3');
-    if (streakData.current >= 7) achievements.push('streak_7');
-    if (streakData.current >= 30) achievements.push('streak_30');
-  } catch (e) {}
+  const streakData = readStoredJSON('devroadmaps-streak', {});
+  const streak = clampInt(streakData?.count, 0, 1000000);
+  if (streak >= 3) achievements.push('streak_3');
+  if (streak >= 7) achievements.push('streak_7');
+  if (streak >= 30) achievements.push('streak_30');
 
   // Challenge achievements
-  try {
-    const challenges = JSON.parse(localStorage.getItem('devroadmaps-challenges') || '[]');
-    if (challenges.length >= 5) achievements.push('challenge_5');
-    if (challenges.length >= 15) achievements.push('challenge_15');
-  } catch (e) {}
+  const challenges = readStoredJSON('devroadmaps-challenges', []);
+  if (Array.isArray(challenges) && challenges.length >= 5) achievements.push('challenge_5');
+  if (Array.isArray(challenges) && challenges.length >= 15) achievements.push('challenge_15');
 
   // Notes achievements
-  try {
-    const notes = JSON.parse(localStorage.getItem('devroadmaps-notes') || '{}');
-    let noteCount = 0;
+  const notes = readStoredJSON('devroadmaps-notes', {});
+  let noteCount = 0;
+  if (notes && typeof notes === 'object' && !Array.isArray(notes)) {
     Object.values(notes).forEach(arr => { if (Array.isArray(arr)) noteCount += arr.length; });
-    if (noteCount >= 5) achievements.push('note_5');
-    if (noteCount >= 20) achievements.push('note_20');
-  } catch (e) {}
+  }
+  if (noteCount >= 5) achievements.push('note_5');
+  if (noteCount >= 20) achievements.push('note_20');
 
   // Check if any roadmap is fully completed
   for (const slug of ROADMAP_SLUGS) {
     try {
       const resp = await fetch(`roadmaps/${slug}.json`);
+      if (!resp.ok) continue;
       const data = await resp.json();
-      const progress = JSON.parse(localStorage.getItem(`progress-${slug}`) || '{}');
+      const stored = readStoredJSON(`progress-${slug}`, {});
+      const progress = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
       const done = Object.values(progress).filter(v => v).length;
       if (done >= data.nodes.length && data.nodes.length > 0) {
         achievements.push('roadmap_complete');
@@ -216,9 +220,9 @@ async function initAchievements() {
       const card = document.createElement('div');
       card.className = 'achievement-card' + (isUnlocked ? ' unlocked' : '');
       card.innerHTML = `
-        <span class="achievement-icon">${isUnlocked ? a.icon : '🔒'}</span>
-        <strong>${a.title}</strong>
-        <small>${a.description}</small>
+        <span class="achievement-icon">${isUnlocked ? escapeHTML(a.icon) : '🔒'}</span>
+        <strong>${escapeHTML(a.title)}</strong>
+        <small>${escapeHTML(a.description)}</small>
         ${isUnlocked ? '<span class="achievement-badge">✅ Unlocked</span>' : '<span class="achievement-badge locked">Locked</span>'}
       `;
       container.appendChild(card);

@@ -42,7 +42,7 @@ const CHALLENGE_KEY = 'devroadmaps-challenges';
 function getStreak() {
     try {
         const data = JSON.parse(localStorage.getItem(STREAK_KEY) || '{}');
-        return data;
+        return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
     } catch { return {}; }
 }
 
@@ -52,7 +52,8 @@ function saveStreak(data) {
 
 function getCompletedChallenges() {
     try {
-        return JSON.parse(localStorage.getItem(CHALLENGE_KEY) || '[]');
+        const completed = JSON.parse(localStorage.getItem(CHALLENGE_KEY) || '[]');
+        return Array.isArray(completed) ? completed.filter(Number.isSafeInteger) : [];
     } catch { return []; }
 }
 
@@ -104,25 +105,27 @@ function renderDailyChallenge(containerId) {
     const isDone = completed.includes(challenge.id);
     const streak = getStreak();
 
+    const streakCount = clampInt(streak.count, 0, 1000000);
+    const bestStreak = clampInt(streak.best, 0, 1000000);
     let hintsHtml = challenge.hints.map((h, i) =>
-        `<div class="challenge-hint" style="display:none" id="hint-${i}">💡 ${h}</div>`
+        `<div class="challenge-hint" style="display:none" id="hint-${i}">💡 ${escapeHTML(h)}</div>`
     ).join('');
 
     container.innerHTML = `
         <div class="daily-challenge-card">
             <div class="challenge-header">
                 <div>
-                    <span class="challenge-badge ${challenge.difficulty.toLowerCase()}">${challenge.difficulty}</span>
-                    <span class="challenge-category">${challenge.category}</span>
+                    <span class="challenge-badge ${escapeHTML(challenge.difficulty.toLowerCase())}">${escapeHTML(challenge.difficulty)}</span>
+                    <span class="challenge-category">${escapeHTML(challenge.category)}</span>
                 </div>
                 <div class="streak-display">
                     <span class="streak-fire">🔥</span>
-                    <span class="streak-count">${streak.count || 0}</span>
+                    <span class="streak-count">${streakCount}</span>
                     <span class="streak-label">day streak</span>
                 </div>
             </div>
-            <h3 class="challenge-title">${challenge.title}</h3>
-            <p class="challenge-desc">${challenge.challenge}</p>
+            <h3 class="challenge-title">${escapeHTML(challenge.title)}</h3>
+            <p class="challenge-desc">${escapeHTML(challenge.challenge)}</p>
             <div class="challenge-hints">${hintsHtml}</div>
             <div class="challenge-actions">
                 <button class="btn btn-sm" onclick="revealHints()">💡 Show Hints</button>
@@ -133,7 +136,7 @@ function renderDailyChallenge(containerId) {
             </div>
             <div class="challenge-stats">
                 <span>${completed.length} challenges completed</span>
-                <span>Best streak: ${streak.best || 0} days</span>
+                <span>Best streak: ${bestStreak} days</span>
             </div>
         </div>
     `;

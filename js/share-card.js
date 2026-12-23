@@ -67,7 +67,9 @@ function generateProgressCard(roadmapSlug, roadmapTitle, icon, completed, total)
     ctx.fill();
 
     // Progress bar fill
-    const pct = total > 0 ? completed / total : 0;
+    const safeTotal = clampInt(total, 0, 1000000);
+    const safeCompleted = clampInt(completed, 0, safeTotal);
+    const pct = safeTotal > 0 ? safeCompleted / safeTotal : 0;
     const fillGrad = ctx.createLinearGradient(barX, 0, barX + barW * pct, 0);
     fillGrad.addColorStop(0, '#7c5cfc');
     fillGrad.addColorStop(1, '#ff6b9d');
@@ -195,11 +197,11 @@ function generateOverallProgressCard() {
                    'data-engineer','blockchain','game-dev','embedded-iot','product-manager',
                    'devsecops','qa-engineer','technical-writer','low-code-no-code','cloud-architect',
                    'platform-engineer','sre','ar-vr'];
-    let totalDone = 0, totalNodes = 0, startedCount = 0;
-    const roadmapStats = [];
+    let totalDone = 0, startedCount = 0;
 
     for (const slug of slugs) {
-        const progress = JSON.parse(localStorage.getItem(`progress-${slug}`) || '{}');
+        const stored = readStoredJSON(`progress-${slug}`, {});
+        const progress = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
         const done = Object.values(progress).filter(v => v).length;
         if (done > 0) startedCount++;
         totalDone += done;
@@ -213,15 +215,16 @@ function generateOverallProgressCard() {
     drawStatBox(ctx, 870, boxY1, '📌', 'Bookmarks', `${getBookmarks().length}`);
 
     // Per-roadmap mini bars
-    const labels = ['Frontend','Backend','Full Stack','ML/AI','DevOps','Mobile','Security','Data','Blockchain','Game','IoT','PM','DevSecOps','QA','Writer','Low-Code','Cloud'];
+    const labels = ['Frontend','Backend','Full Stack','ML/AI','DevOps','Mobile','Security','Data','Blockchain','Game','IoT','PM','DevSecOps','QA','Writer','Low-Code','Cloud','Platform','SRE','AR/VR'];
     const miniY = 310;
     ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
 
     for (let i = 0; i < slugs.length; i++) {
-        const progress = JSON.parse(localStorage.getItem(`progress-${slugs[i]}`) || '{}');
+        const stored = readStoredJSON(`progress-${slugs[i]}`, {});
+        const progress = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
         const done = Object.values(progress).filter(v => v).length;
-        const y = miniY + (i % 6) * 48;
-        const x = 60 + Math.floor(i / 6) * 380;
+        const y = miniY + (i % 5) * 48;
+        const x = 60 + Math.floor(i / 5) * 270;
 
         ctx.fillStyle = '#a0a0cc';
         ctx.fillText(labels[i], x, y + 14);

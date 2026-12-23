@@ -51,7 +51,7 @@ All roadmap files are located in the `roadmaps/` directory. Each roadmap has its
 | `category` | string | Yes | Must match one of the root `categories` |
 | `description` | string | Yes | Brief explanation of the topic |
 | `difficulty` | string | Yes | `"Beginner"`, `"Intermediate"`, or `"Advanced"` |
-| `resources` | Resource[] | Yes | Array of 2-4 free learning resources |
+| `resources` | Resource[] | Yes | Array of learning resources (typically 2-4) |
 | `children` | string[] | No | IDs of child/next nodes |
 
 ### Resource Object
@@ -69,8 +69,8 @@ All roadmap files are located in the `roadmaps/` directory. Each roadmap has its
 |-------|------|----------|-------------|
 | `title` | string | Yes | Name of the resource |
 | `url` | string | Yes | Valid HTTPS URL |
-| `type` | string | Yes | `"docs"`, `"video"`, `"course"`, or `"tool"` |
-| `free` | boolean | Yes | Must be `true` (paid resources not accepted) |
+| `type` | string | Yes | `"docs"`, `"video"`, `"course"`, `"tool"`, or `"tutorial"` |
+| `free` | boolean | Yes | Whether the resource is free to access |
 
 ## Categories
 
@@ -89,6 +89,7 @@ All roadmap files are located in the `roadmaps/` directory. Each roadmap has its
 | `video` | 🎥 | Video tutorial |
 | `course` | 🎯 | Full course |
 | `tool` | 🔧 | Tool or software |
+| `tutorial` | 🛠️ | Guided tutorial |
 
 ## Adding a New Roadmap
 

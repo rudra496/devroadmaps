@@ -4,10 +4,15 @@
 
 // === Community Tips ===
 function initCommunityTips(nodeId, roadmapSlug) {
+    if (!isValidRoadmapSlug(roadmapSlug) || isUnsafeKey(nodeId)) return { getTips: () => [], addTip: () => null, deleteTip: () => {}, exportAll: () => ({}), importAll: () => {} };
     const key = `tips-${roadmapSlug}`;
-    const tips = JSON.parse(localStorage.getItem(key) || '{}');
+    const storedTips = readStoredJSON(key, {});
+    const tips = storedTips && typeof storedTips === 'object' && !Array.isArray(storedTips) ? storedTips : {};
 
-    function getTips() { return tips[nodeId] || []; }
+    function getTips() {
+        const nodeTips = tips[nodeId];
+        return Array.isArray(nodeTips) ? nodeTips.filter(tip => tip && typeof tip === 'object' && typeof tip.text === 'string') : [];
+    }
     function saveTips() { localStorage.setItem(key, JSON.stringify(tips)); }
 
     return {
@@ -28,22 +33,27 @@ function initCommunityTips(nodeId, roadmapSlug) {
             return tips;
         },
         importAll(data) {
-            localStorage.setItem(key, JSON.stringify(data));
+            const safeData = data && typeof data === 'object' && !Array.isArray(data)
+                ? JSON.parse(JSON.stringify(data), (property, value) => isUnsafeKey(property) ? undefined : value)
+                : {};
+            localStorage.setItem(key, JSON.stringify(safeData));
         }
     };
 }
 
 // === Resource Ratings ===
 function initRatings(roadmapSlug) {
+    if (!isValidRoadmapSlug(roadmapSlug)) return { getRating: () => 0, setRating: () => {}, getAverage: () => null, exportAll: () => ({}) };
     const key = `ratings-${roadmapSlug}`;
-    const ratings = JSON.parse(localStorage.getItem(key) || '{}');
+    const storedRatings = readStoredJSON(key, {});
+    const ratings = storedRatings && typeof storedRatings === 'object' && !Array.isArray(storedRatings) ? storedRatings : {};
 
     function save() { localStorage.setItem(key, JSON.stringify(ratings)); }
 
     return {
         getRating(nodeId, resourceIdx) {
             const nodeKey = `${nodeId}-${resourceIdx}`;
-            return ratings[nodeKey] || 0;
+            return clampInt(ratings[nodeKey], 0, 5);
         },
         setRating(nodeId, resourceIdx, stars) {
             const nodeKey = `${nodeId}-${resourceIdx}`;
@@ -64,8 +74,10 @@ function initRatings(roadmapSlug) {
 // === Learner Counter ===
 // This is local-only — shows your own progress activity
 function getLearnerProgress(roadmapSlug) {
+    if (!isValidRoadmapSlug(roadmapSlug)) return 0;
     const progressKey = `progress-${roadmapSlug}`;
-    const completed = JSON.parse(localStorage.getItem(progressKey) || '{}');
+    const stored = readStoredJSON(progressKey, {});
+    const completed = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
     const done = Object.values(completed).filter(v => v).length;
     return done;
 }
@@ -87,7 +99,8 @@ function filterResources(resources, type) {
 
 // === Theme: Auto mode ===
 function initAutoTheme() {
-    const saved = localStorage.getItem('color-theme');
+    let saved = null;
+    try { saved = localStorage.getItem('color-theme'); } catch {}
     if (!saved) {
         const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
@@ -101,6 +114,7 @@ function printBooklet() {
 
 function printChecklist(nodes, completed) {
     const w = window.open('', '_blank');
+    if (!w) return;
     let html = `<html><head><title>DevRoadmaps Checklist</title>
     <style>
         body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; }
@@ -117,7 +131,7 @@ function printChecklist(nodes, completed) {
     html += `<p class="progress">Progress: ${done}/${total} (${Math.round(done/total*100)}%)</p>`;
     nodes.forEach(n => {
         const isDone = completed[n.id];
-        html += `<div class="item ${isDone ? 'done' : ''}"><span class="checkbox"></span><span>${n.icon} ${n.title}</span></div>`;
+        html += `<div class="item ${isDone ? 'done' : ''}"><span class="checkbox"></span><span>${escapeHTML(n.icon)} ${escapeHTML(n.title)}</span></div>`;
     });
     html += `</body></html>`;
     w.document.write(html);
@@ -126,17 +140,17 @@ function printChecklist(nodes, completed) {
 }
 
 function escapeHTML(str) {
-    if (str == null) return '';
-    return String(str)
+    return String(str ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+        .replace(/'/g, '&#39;');
 }
 
 function printBookmarksSummary(bookmarks) {
     const w = window.open('', '_blank');
+    if (!w) return;
     let html = `<html><head><title>Bookmarks Summary</title>
     <style>
         body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; }
@@ -145,8 +159,10 @@ function printBookmarksSummary(bookmarks) {
         @media print { body { margin: 20px; } }
     </style></head><body>`;
     html += `<h1>📌 DevRoadmaps Bookmarks</h1><p>${bookmarks.length} bookmarked topics</p>`;
-    bookmarks.forEach(b => {
-        html += `<div class="bookmark"><h3>${escapeHTML(b.icon)} ${escapeHTML(b.title)}</h3><p>Roadmap: ${escapeHTML(b.roadmap)}</p></div>`;
+    bookmarks.forEach(bookmark => {
+        const [roadmap, topic] = typeof bookmark === 'string' ? bookmark.split('::', 2) : [];
+        const item = typeof bookmark === 'string' ? { roadmap, title: topic } : bookmark;
+        html += `<div class="bookmark"><h3>${escapeHTML(item.icon)} ${escapeHTML(item.title || 'Unknown topic')}</h3><p>Roadmap: ${escapeHTML(item.roadmap || 'Unknown roadmap')}</p></div>`;
     });
     html += `</body></html>`;
     w.document.write(html);
@@ -192,7 +208,5 @@ function renderCommunityTipSection(nodeId, roadmapSlug) {
 }
 
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return escapeHTML(text);
 }

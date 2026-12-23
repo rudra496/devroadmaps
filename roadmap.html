@@ -26,10 +26,9 @@
       href="https://rudrasarker.is-a.dev/devroadmaps/roadmap.html"
     />
     <link rel="stylesheet" href="css/style.css" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>"
-    />
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#6c63ff" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   </head>
   <body class="roadmap-page">
     <canvas id="particles"></canvas>
@@ -47,7 +46,7 @@
         <a href="index.html" class="nav-logo">🗺️ DevRoadmaps</a>
 
         <div style="display: flex; align-items: center; gap: 25px">
-          <div class="nav-links" id="navLinks" style="display: flex; gap: 20px">
+          <div class="nav-links" id="navLinks">
             <a href="index.html#roadmaps">All Roadmaps</a>
             <a href="index.html#features">Features</a>
           </div>
@@ -55,13 +54,14 @@
           <button
             id="theme-toggle"
             type="button"
+            aria-label="Toggle color theme"
             class="flex items-center justify-center w-10 h-10 ml-2 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
           >
             <span id="theme-toggle-dark-icon" class="hidden text-xl">🌙</span>
             <span id="theme-toggle-light-icon" class="hidden text-xl">☀️</span>
           </button>
 
-          <button class="hamburger" id="hamburger" aria-label="Toggle menu">
+          <button class="hamburger" id="hamburger" aria-label="Toggle menu" aria-controls="navLinks" aria-expanded="false">
             <span></span><span></span><span></span>
           </button>
         </div>
@@ -189,7 +189,8 @@
     <script src="js/timer.js"></script>
     <script>
       const params = new URLSearchParams(window.location.search);
-      const currentRoadmap = params.get("roadmap") || "";
+      const requestedRoadmap = params.get("roadmap");
+      const currentRoadmap = isValidRoadmapSlug(requestedRoadmap) ? requestedRoadmap : "";
       initTimerWidget();
 
       // Wire up print buttons
@@ -197,11 +198,13 @@
         .getElementById("printChecklistBtn")
         ?.addEventListener("click", () => {
           const progressKey = `progress-${currentRoadmap}`;
-          const completed = JSON.parse(
-            localStorage.getItem(progressKey) || "{}",
-          );
-          fetch(`roadmaps/${currentRoadmap}.json`)
-            .then((r) => r.json())
+          const stored = readStoredJSON(progressKey, {});
+          const completed = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+          fetch(`roadmaps/${encodeURIComponent(currentRoadmap)}.json`)
+            .then((r) => {
+              if (!r.ok) throw new Error("Unable to load roadmap");
+              return r.json();
+            })
             .then((data) => {
               printChecklist(data.nodes, completed);
             });
@@ -209,9 +212,7 @@
       document
         .getElementById("printBookmarksBtn")
         ?.addEventListener("click", () => {
-          const bookmarks = JSON.parse(
-            localStorage.getItem("devroadmaps-bookmarks") || "[]",
-          );
+          const bookmarks = getBookmarks();
           printBookmarksSummary(bookmarks);
         });
 
