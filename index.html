@@ -74,10 +74,9 @@
     </script>
 
     <link rel="stylesheet" href="css/style.css" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>"
-    />
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#6c63ff" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
@@ -85,11 +84,9 @@
     />
     <script>
       // Check local storage or system preference
-      if (
-        localStorage.getItem("color-theme") === "dark" ||
-        (!("color-theme" in localStorage) &&
-          window.matchMedia("(prefers-color-scheme: dark)").matches)
-      ) {
+      let savedTheme = null;
+      try { savedTheme = localStorage.getItem("color-theme"); } catch {}
+      if (savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
         document.documentElement.classList.add("dark");
         document.documentElement.setAttribute("data-theme", "dark");
       } else {
@@ -134,22 +131,22 @@
             class="nav-cta"
             >⭐ Star on GitHub</a
           >
-          <span class="nav-badge" id="bookmarkToggle" title="Bookmarks"
-            >📌 <span class="bookmark-count">0</span></span
-          >
+          <button type="button" class="nav-badge" id="bookmarkToggle" title="Bookmarks" aria-label="Toggle bookmarks" aria-controls="bookmarkPanel" aria-expanded="false"
+            >📌 <span class="bookmark-count">0</span></button>
           <span class="nav-badge" title="Total Study Time"
             >⏱️ <span class="total-study-time">0m 0s</span></span
           >
           <button
             id="theme-toggle"
             type="button"
+            aria-label="Toggle color theme"
             class="flex items-center justify-center w-10 h-10 ml-2 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
           >
             <span id="theme-toggle-dark-icon" class="hidden text-xl">🌙</span>
             <span id="theme-toggle-light-icon" class="hidden text-xl">☀️</span>
           </button>
         </div>
-        <button class="hamburger" id="hamburger" aria-label="Toggle menu">
+        <button class="hamburger" id="hamburger" aria-label="Toggle menu" aria-controls="navLinks" aria-expanded="false">
           <span></span><span></span><span></span>
         </button>
       </div>
@@ -175,6 +172,7 @@
           <a
             href="https://github.com/rudra496/devroadmaps"
             target="_blank"
+            rel="noopener noreferrer"
             class="btn btn-secondary"
             >View on GitHub ⭐</a
           >
@@ -228,11 +226,12 @@
             <input
               type="text"
               id="roadmapSearch"
+              aria-label="Search roadmaps"
               placeholder="Search roadmaps..."
               autocomplete="off"
             />
           </div>
-          <div class="filter-pills" id="difficultyFilters">
+          <div class="filter-pills" id="difficultyFilters" role="group" aria-label="Filter roadmaps by difficulty">
             <button class="pill active" data-diff="all">All</button>
             <button class="pill" data-diff="beginner">Beginner</button>
             <button class="pill" data-diff="intermediate">Intermediate</button>
@@ -424,6 +423,7 @@
             <a
               href="https://github.com/rudra496/devroadmaps/issues/new?template=feature_request.md&title=Testimonial:"
               target="_blank"
+              rel="noopener noreferrer"
               class="btn btn-primary"
               >Share Your Story</a
             >
@@ -476,7 +476,7 @@
           <div class="community-stat">
             <div class="community-icon">🤝</div>
             <div class="community-number">
-              <a href="https://github.com/rudra496/devroadmaps/fork" target="_blank" style="color: inherit; text-decoration: none"
+              <a href="https://github.com/rudra496/devroadmaps/fork" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none"
                 >Contribute</a
               >
             </div>
@@ -500,6 +500,7 @@
             <a
               href="https://github.com/rudra496/devroadmaps/subscription"
               target="_blank"
+              rel="noopener noreferrer"
               class="btn btn-primary"
               style="text-align: center; display: inline-flex"
               >Watch on GitHub 🔔</a
@@ -870,7 +871,7 @@
           Track your progress toward industry certifications — roadmap nodes map
           to real exam topics
         </p>
-        <div id="certifications"></div>
+        <div id="certifications-list"></div>
       </div>
     </section>
 
@@ -901,49 +902,49 @@
               <a
                 href="https://github.com/rudra496"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 aria-label="GitHub"
                 >GitHub</a
               >
               <a
                 href="https://www.linkedin.com/in/rudrasarker"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 aria-label="LinkedIn"
                 >LinkedIn</a
               >
               <a
                 href="https://x.com/Rudra496"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 aria-label="X/Twitter"
                 >X/Twitter</a
               >
               <a
                 href="https://www.facebook.com/rudrasarker130"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 aria-label="Facebook"
                 >Facebook</a
               >
               <a
                 href="https://youtube.com/@rudrasarker496"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 aria-label="YouTube"
                 >YouTube</a
               >
               <a
                 href="https://dev.to/rudra_sarker"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 aria-label="Dev.to"
                 >Dev.to</a
               >
               <a
                 href="https://www.researchgate.net/profile/Rudra-Sarker-3"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 aria-label="ResearchGate"
                 >ResearchGate</a
               >
@@ -977,7 +978,7 @@
           </div>
           <div class="footer-col">
             <h4>Project</h4>
-            <a href="https://github.com/rudra496/devroadmaps" target="_blank"
+            <a href="https://github.com/rudra496/devroadmaps" target="_blank" rel="noopener noreferrer"
               >GitHub</a
             >
             <a href="#features">Features</a>
@@ -1021,7 +1022,6 @@
         initTimerWidget();
         updateBookmarkCounters();
         initAchievements();
-        initCommandPalette();
         renderDailyChallenge('daily-challenge');
         renderSkillRadar('skill-radar');
         renderComparisonTool('comparison-tool');

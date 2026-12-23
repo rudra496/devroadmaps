@@ -2082,7 +2082,7 @@ footer {
 .comparison-actions { display: flex; gap: 12px; margin-top: 20px; justify-content: center; }
 
 /* Project Ideas */
-.project-ideas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+.project-ideas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 20px; }
 .project-idea-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; transition: all var(--transition); }
 .project-idea-card:hover { border-color: var(--border-hover); transform: translateY(-2px); box-shadow: var(--shadow); }
 .project-idea-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -2106,7 +2106,7 @@ footer {
 /* Skill Radar */
 .skill-radar-container { display: flex; align-items: center; gap: 32px; flex-wrap: wrap; justify-content: center; }
 .skill-radar-chart { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; }
-.skill-radar-chart svg { display: block; }
+.skill-radar-chart svg { display: block; max-width: 100%; height: auto; }
 .skill-radar-summary { display: flex; flex-direction: column; gap: 16px; }
 .skill-stat { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; text-align: center; min-width: 160px; }
 .skill-stat-value { display: block; font-size: 1.5rem; font-weight: 800; color: var(--accent); }
@@ -2134,3 +2134,5 @@ footer {
     .skill-radar-container { flex-direction: column; }
     .project-ideas-grid { grid-template-columns: 1fr; }
 }
+
+.roadmap-card[hidden] { display: none !important; }

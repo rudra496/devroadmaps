@@ -2,6 +2,55 @@
    DevRoadmaps — Main JavaScript
    ======================================== */
 
+function escapeHTML(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeUrl(value) {
+  try {
+    const url = new URL(String(value ?? "").trim());
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function isUnsafeKey(key) {
+  return key === "__proto__" || key === "constructor" || key === "prototype";
+}
+
+function safeParseJSON(value, fallback = {}) {
+  try {
+    return JSON.parse(value, (key, item) => isUnsafeKey(key) ? undefined : item);
+  } catch {
+    return fallback;
+  }
+}
+
+function readStoredJSON(key, fallback = {}) {
+  try {
+    const value = localStorage.getItem(key);
+    return value ? safeParseJSON(value, fallback) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function isValidRoadmapSlug(slug) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return false;
+  return typeof ROADMAPS === "undefined" || ROADMAPS.some((roadmap) => roadmap.slug === slug);
+}
+
+function clampInt(value, min, max) {
+  const parsed = Number.parseInt(value, 10);
+  return Math.min(max, Math.max(min, Number.isFinite(parsed) ? parsed : min));
+}
+
 const ROADMAPS = [
   { id: "frontend", slug: "frontend", icon: "🎨", title: "Frontend Developer" },
   { id: "backend", slug: "backend", icon: "⚙️", title: "Backend Developer" },
@@ -211,12 +260,17 @@ function initHamburger() {
   const btn = document.getElementById("hamburger");
   const links = document.getElementById("navLinks");
   if (!btn || !links) return;
-  btn.addEventListener("click", () => links.classList.toggle("open"));
+  btn.setAttribute("aria-expanded", "false");
+  btn.addEventListener("click", () => {
+    const isOpen = links.classList.toggle("open");
+    btn.setAttribute("aria-expanded", String(isOpen));
+  });
   links
     .querySelectorAll("a")
-    .forEach((a) =>
-      a.addEventListener("click", () => links.classList.remove("open")),
-    );
+    .forEach((a) => a.addEventListener("click", () => {
+      links.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+    }));
 }
 
 // === Back to Top ===
@@ -284,13 +338,20 @@ function animateCounter(el) {
 // === FAQ Accordion ===
 function initFAQ() {
   document.querySelectorAll(".faq-question").forEach((btn) => {
+    btn.setAttribute("aria-expanded", "false");
     btn.addEventListener("click", () => {
       const item = btn.parentElement;
       const wasActive = item.classList.contains("active");
       document
         .querySelectorAll(".faq-item")
-        .forEach((i) => i.classList.remove("active"));
-      if (!wasActive) item.classList.add("active");
+        .forEach((i) => {
+          i.classList.remove("active");
+          i.querySelector(".faq-question")?.setAttribute("aria-expanded", "false");
+        });
+      if (!wasActive) {
+        item.classList.add("active");
+        btn.setAttribute("aria-expanded", "true");
+      }
     });
   });
 }
@@ -300,11 +361,19 @@ async function initLandingRoadmaps() {
   const grid = document.getElementById("roadmapsGrid");
   if (!grid) return;
 
+  let roadmapIndex = [];
+  try {
+    const response = await fetch("roadmaps/index.json");
+    if (response.ok) roadmapIndex = await response.json();
+  } catch {}
+  const indexById = new Map(roadmapIndex.map((roadmap) => [roadmap.id, roadmap]));
+
   for (const rm of ROADMAPS) {
     let nodeCount = 0;
     let resourceCount = 0;
     try {
-      const resp = await fetch(`roadmaps/${rm.slug}.json`);
+      const resp = await fetch(`roadmaps/${encodeURIComponent(rm.slug)}.json`);
+      if (!resp.ok) throw new Error("Unable to load roadmap");
       const data = await resp.json();
       nodeCount = data.nodes.length;
       resourceCount = data.nodes.reduce(
@@ -314,12 +383,14 @@ async function initLandingRoadmaps() {
     } catch (e) {}
 
     const card = document.createElement("a");
-    card.href = `roadmap.html?roadmap=${rm.slug}`;
+    card.href = `roadmap.html?roadmap=${encodeURIComponent(rm.slug)}`;
     card.className = "roadmap-card";
+    card.dataset.roadmapSlug = rm.slug;
+    card.dataset.difficulty = String(indexById.get(rm.slug)?.difficulty || "").toLowerCase();
     card.setAttribute("data-animate", "");
     card.innerHTML = `
-            <span class="roadmap-card-icon">${rm.icon}</span>
-            <h3>${rm.title}</h3>
+            <span class="roadmap-card-icon">${escapeHTML(rm.icon)}</span>
+            <h3>${escapeHTML(rm.title)}</h3>
             <p>${nodeCount} topics • ${resourceCount} free resources</p>
             <div class="roadmap-card-meta">
                 <span>📖 Free</span>
@@ -328,6 +399,27 @@ async function initLandingRoadmaps() {
         `;
     grid.appendChild(card);
   }
+
+  const search = document.getElementById("roadmapSearch");
+  const filters = document.getElementById("difficultyFilters");
+  let activeDifficulty = "all";
+  const filterRoadmaps = () => {
+    const query = search?.value.trim().toLowerCase() || "";
+    grid.querySelectorAll(".roadmap-card").forEach((card) => {
+      const matchesSearch = card.textContent.toLowerCase().includes(query);
+      const matchesDifficulty = activeDifficulty === "all" || card.dataset.difficulty === activeDifficulty;
+      card.hidden = !matchesSearch || !matchesDifficulty;
+    });
+  };
+  search?.addEventListener("input", filterRoadmaps);
+  filters?.querySelectorAll(".pill").forEach((button) => {
+    button.addEventListener("click", () => {
+      filters.querySelectorAll(".pill").forEach((pill) => pill.classList.remove("active"));
+      button.classList.add("active");
+      activeDifficulty = button.dataset.diff || "all";
+      filterRoadmaps();
+    });
+  });
   initScrollAnimations();
 }
 
@@ -335,15 +427,16 @@ async function initLandingRoadmaps() {
 async function initRoadmapViewer() {
   const params = new URLSearchParams(window.location.search);
   const slug = params.get("roadmap");
-  if (!slug) {
+  if (!isValidRoadmapSlug(slug)) {
     window.location.href = "index.html";
     return;
   }
 
   let data;
   try {
-    const resp = await fetch(`roadmaps/${slug}.json`);
+    const resp = await fetch(`roadmaps/${encodeURIComponent(slug)}.json`);
     data = await resp.json();
+    if (!data || !Array.isArray(data.nodes)) throw new Error("Invalid roadmap data");
   } catch (e) {
     window.location.href = "index.html";
     return;
@@ -368,7 +461,10 @@ async function initRoadmapViewer() {
   }
 
   const progressKey = `progress-${slug}`;
-  let completed = JSON.parse(localStorage.getItem(progressKey) || "{}");
+  const savedProgress = readStoredJSON(progressKey, {});
+  let completed = savedProgress && typeof savedProgress === "object" && !Array.isArray(savedProgress)
+    ? savedProgress
+    : {};
 
   function saveProgress() {
     localStorage.setItem(progressKey, JSON.stringify(completed));
@@ -401,8 +497,8 @@ async function initRoadmapViewer() {
       el.dataset.category = node.category;
       el.dataset.id = node.id;
 
-      const badgeClass = `badge-${node.category}`;
-      const diff = node.difficulty || "Beginner";
+      const badgeClass = `badge-${escapeHTML(node.category)}`;
+      const diff = escapeHTML(node.difficulty || "Beginner");
 
       let resourcesHtml = "";
       const typeIcons = {
@@ -414,8 +510,11 @@ async function initRoadmapViewer() {
       };
       node.resources.forEach((res, ri) => {
         const icon = typeIcons[res.type] || "📖";
-        const rating =
-          typeof getRating === "function" ? getRating(node.id, ri) : 0;
+        const rating = clampInt(
+          typeof getRating === "function" ? getRating(node.id, ri) : 0,
+          0,
+          5,
+        );
         let starsHtml = "";
         if (rating > 0) {
           starsHtml =
@@ -424,25 +523,27 @@ async function initRoadmapViewer() {
             "☆".repeat(5 - rating) +
             "</span>";
         }
-        resourcesHtml += `<a href="${res.url}" target="_blank" rel="noopener" class="resource-link" data-type="${res.type}">
+        const resourceUrl = safeUrl(res.url);
+        if (!resourceUrl) return;
+        resourcesHtml += `<a href="${escapeHTML(resourceUrl)}" target="_blank" rel="noopener noreferrer" class="resource-link" data-type="${escapeHTML(res.type)}">
                     <span>${icon}</span>
-                    <span>${res.title}</span>
-                    <span class="resource-type">${res.type}</span>
+                    <span>${escapeHTML(res.title)}</span>
+                    <span class="resource-type">${escapeHTML(res.type)}</span>
                     ${starsHtml}
                 </a>`;
       });
 
       el.innerHTML = `
                 <div class="node-header">
-                    <span class="node-icon">${node.icon}</span>
-                    <span class="node-title">${node.title}</span>
-                    <span class="node-badge ${badgeClass}">${node.category}</span>
+                    <span class="node-icon">${escapeHTML(node.icon)}</span>
+                    <span class="node-title">${escapeHTML(node.title)}</span>
+                    <span class="node-badge ${badgeClass}">${escapeHTML(node.category)}</span>
                     <span class="node-expand-icon">▶</span>
-                    <button class="bookmark-btn" data-node-id="${node.id}" title="Bookmark">${isBookmarked(node.id, slug) ? "⭐" : "☆"}</button>
+                    <button class="bookmark-btn" data-node-id="${escapeHTML(node.id)}" title="Bookmark" aria-label="Toggle bookmark">${isBookmarked(node.id, slug) ? "⭐" : "☆"}</button>
                 </div>
                 <div class="node-body">
                     <div class="node-content">
-                        <p class="node-desc">${node.description}</p>
+                        <p class="node-desc">${escapeHTML(node.description)}</p>
                         <div class="node-resources">${resourcesHtml}</div>
                         <button class="btn btn-sm mark-complete" style="margin-top:12px">
                             ${completed[node.id] ? "✅ Completed" : "☐ Mark Complete"}
@@ -471,7 +572,8 @@ async function initRoadmapViewer() {
       // Bookmark
       const bookmarkBtn = el.querySelector(".bookmark-btn");
       if (bookmarkBtn) {
-        bookmarkBtn.addEventListener("click", () => {
+        bookmarkBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
           const bookmarked = toggleBookmark(node.id, slug);
           bookmarkBtn.textContent = bookmarked ? "⭐" : "☆";
         });
@@ -490,10 +592,11 @@ async function initRoadmapViewer() {
     nodes.forEach((node) => {
       const el = document.createElement("div");
       el.className = "minimap-node" + (completed[node.id] ? " completed" : "");
+      el.dataset.id = node.id;
       el.textContent = `${node.icon} ${node.title}`;
       el.addEventListener("click", () => {
-        document
-          .querySelector(`.node[data-id="${node.id}"]`)
+        [...document.querySelectorAll(".node")]
+          .find((roadmapNode) => roadmapNode.dataset.id === node.id)
           ?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
       container.appendChild(el);
@@ -501,44 +604,36 @@ async function initRoadmapViewer() {
   }
 
   function updateMinimap() {
-    document.querySelectorAll(".minimap-node").forEach((el, i) => {
-      if (data.nodes[i]) {
-        el.classList.toggle("completed", !!completed[data.nodes[i].id]);
-      }
+    document.querySelectorAll(".minimap-node").forEach((el) => {
+      el.classList.toggle("completed", !!completed[el.dataset.id]);
     });
   }
 
   // Active minimap node on scroll
   function initMinimapScroll() {
-    const observer = new IntersectionObserver(
+    if (minimapObserver) minimapObserver.disconnect();
+    minimapObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((e) => {
           if (e.isIntersecting) {
             document
               .querySelectorAll(".minimap-node")
               .forEach((n) => n.classList.remove("active"));
-            const idx = data.nodes.findIndex(
-              (n) => n.id === e.target.dataset.id,
-            );
-            if (
-              idx >= 0 &&
-              document.querySelectorAll(".minimap-node")[idx + 1]
-            ) {
-              document
-                .querySelectorAll(".minimap-node")
-                [idx + 1].classList.add("active");
-            }
+            [...document.querySelectorAll(".minimap-node")]
+              .find((node) => node.dataset.id === e.target.dataset.id)
+              ?.classList.add("active");
           }
         });
       },
       { threshold: 0.5 },
     );
-    document.querySelectorAll(".node").forEach((n) => observer.observe(n));
+    document.querySelectorAll(".node").forEach((n) => minimapObserver.observe(n));
   }
 
+  let minimapObserver;
   renderNodes(data.nodes);
   renderMinimap(data.nodes);
-  setTimeout(initMinimapScroll, 100);
+  initMinimapScroll();
 
   // Search
   document.getElementById("searchInput").addEventListener("input", (e) => {
@@ -550,6 +645,7 @@ async function initRoadmapViewer() {
     );
     renderNodes(filtered);
     renderMinimap(filtered);
+    initMinimapScroll();
   });
 
   // Filter
@@ -566,6 +662,7 @@ async function initRoadmapViewer() {
           : data.nodes.filter((n) => n.category === filter);
       renderNodes(filtered);
       renderMinimap(filtered);
+      initMinimapScroll();
     });
   });
 
@@ -576,6 +673,7 @@ async function initRoadmapViewer() {
       saveProgress();
       renderNodes(data.nodes);
       renderMinimap(data.nodes);
+      initMinimapScroll();
     }
   });
 
@@ -602,6 +700,7 @@ async function initRoadmapViewer() {
   // Keyboard navigation
   let currentIdx = -1;
   document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, textarea, select, button, [contenteditable='true']")) return;
     const nodes = document.querySelectorAll(".node");
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -635,6 +734,9 @@ document.addEventListener("DOMContentLoaded", () => {
   initHamburger();
   initBackToTop();
   initFAQ();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 
   const isRoadmapPage = document.querySelector(".roadmap-page");
   if (isRoadmapPage) {
@@ -660,17 +762,20 @@ const initTheme = () => {
       document.documentElement.setAttribute("data-theme", "dark");
       if (darkIcon) darkIcon.classList.add("hidden");
       if (lightIcon) lightIcon.classList.remove("hidden");
-      localStorage.setItem("color-theme", "dark");
+      try { localStorage.setItem("color-theme", "dark"); } catch {}
     } else {
       document.documentElement.classList.remove("dark");
       document.documentElement.setAttribute("data-theme", "light");
       if (lightIcon) lightIcon.classList.add("hidden");
       if (darkIcon) darkIcon.classList.remove("hidden");
-      localStorage.setItem("color-theme", "light");
+      try { localStorage.setItem("color-theme", "light"); } catch {}
     }
   };
 
-  const savedTheme = localStorage.getItem("color-theme");
+  let savedTheme = null;
+  try {
+    savedTheme = localStorage.getItem("color-theme");
+  } catch {}
   const systemPrefersDark = window.matchMedia(
     "(prefers-color-scheme: dark)"
   ).matches;
@@ -682,6 +787,16 @@ const initTheme = () => {
     themeToggleBtn.onclick = () => {
       const isDarkNow = document.documentElement.classList.contains("dark");
       setTheme(!isDarkNow);
+    };
+  }
+
+  const legacyToggle = document.getElementById("themeToggle");
+  if (legacyToggle) {
+    legacyToggle.textContent = isCurrentlyDark ? "☀️" : "🌙";
+    legacyToggle.onclick = () => {
+      const isDarkNow = document.documentElement.classList.contains("dark");
+      setTheme(!isDarkNow);
+      legacyToggle.textContent = isDarkNow ? "☀️" : "🌙";
     };
   }
 };

@@ -39,10 +39,16 @@ const LEARNING_PATHS = [
 ];
 
 function getBookmarks() {
-  return JSON.parse(localStorage.getItem('devroadmaps-bookmarks') || '[]');
+  const stored = readStoredJSON('devroadmaps-bookmarks', []);
+  return Array.isArray(stored) ? stored.filter(bookmark => {
+    if (typeof bookmark !== 'string') return false;
+    const [slug, nodeId, ...extra] = bookmark.split('::');
+    return extra.length === 0 && isValidRoadmapSlug(slug) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(nodeId || '');
+  }) : [];
 }
 
 function addBookmark(nodeId, roadmapSlug) {
+  if (!isValidRoadmapSlug(roadmapSlug) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(nodeId || '')) return;
   const bookmarks = getBookmarks();
   const key = `${roadmapSlug}::${nodeId}`;
   if (!bookmarks.includes(key)) {
@@ -116,8 +122,10 @@ async function initLearningPaths() {
           roadmapDataCache[group.roadmap] = await resp.json();
         } catch (e) { continue; }
       }
-      const progress = JSON.parse(localStorage.getItem(`progress-${group.roadmap}`) || '{}');
-      group.ids.forEach(id => { if (progress[id]) completedNodes++; });
+      const progress = readStoredJSON(`progress-${group.roadmap}`, {});
+      if (progress && typeof progress === 'object' && !Array.isArray(progress)) {
+        group.ids.forEach(id => { if (progress[id]) completedNodes++; });
+      }
     }
 
     const pct = totalNodes > 0 ? Math.round(completedNodes / totalNodes * 100) : 0;
@@ -149,13 +157,15 @@ function initBookmarkPanel() {
   if (!toggle || !panel) return;
 
   toggle.addEventListener('click', () => {
-    panel.classList.toggle('open');
+    const isOpen = panel.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', String(isOpen));
     renderBookmarkList();
   });
 
   document.addEventListener('click', (e) => {
     if (!panel.contains(e.target) && !toggle.contains(e.target)) {
       panel.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
     }
   });
 }
@@ -175,6 +185,7 @@ async function renderBookmarkList() {
     const [slug, nodeId] = b.split('::');
     try {
       const resp = await fetch(`roadmaps/${slug}.json`);
+      if (!resp.ok) continue;
       const data = await resp.json();
       const node = data.nodes.find(n => n.id === nodeId);
       if (!node) continue;

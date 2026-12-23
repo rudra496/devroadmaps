@@ -1,12 +1,18 @@
 // Service Worker for DevRoadmaps — Offline Support
-const CACHE_NAME = 'devroadmaps-v6';
+const CACHE_NAME = 'devroadmaps-v7';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './roadmap.html',
   './css/style.css',
+  './manifest.json',
+  './achievements.json',
+  './en.json',
+  './bn.json',
+  './icons/icon.svg',
   './js/main.js',
   './js/community.js',
+  './js/community-forum.js',
   './js/learning-paths.js',
   './js/timer.js',
   './js/share-card.js',
@@ -18,6 +24,7 @@ const STATIC_ASSETS = [
   './js/interview-prep.js',
   './js/data-export.js',
   './js/skill-radar.js',
+  './js/certifications.js',
   './roadmaps/index.json',
 ];
 
@@ -34,21 +41,18 @@ const ROADMAP_FILES = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      // Cache static assets first
-      return cache.addAll(STATIC_ASSETS).then(() => {
-        // Then cache all roadmap JSONs
-        const roadmapPromises = ROADMAP_FILES.map(id =>
-          fetch(`./roadmaps/${id}.json`)
-            .then(response => {
-              if (response.ok) {
-                return cache.put(`./roadmaps/${id}.json`, response);
-              }
-              return Promise.resolve();
-            })
-            .catch(() => Promise.resolve())
-        );
-        return Promise.all(roadmapPromises);
-      });
+      const assets = [
+        ...STATIC_ASSETS,
+        ...ROADMAP_FILES.map((id) => `./roadmaps/${id}.json`),
+      ];
+      return Promise.all(assets.map(async (asset) => {
+        const request = new Request(new URL(asset, self.registration.scope));
+        const response = await fetch(request);
+        if (!response.ok || response.type === 'opaque') {
+          throw new Error(`Unable to precache ${asset}`);
+        }
+        await cache.put(request, response.clone());
+      }));
     })
   );
   self.skipWaiting();
@@ -59,7 +63,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => key.startsWith('devroadmaps-') && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
       );
     })
   );
@@ -72,39 +77,36 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   // Skip external requests
-  if (!event.request.url.startsWith(self.location.origin)) return;
+  const requestUrl = new URL(event.request.url);
+  const scopeUrl = new URL(self.registration.scope);
+  if (
+    requestUrl.origin !== scopeUrl.origin ||
+    !requestUrl.pathname.startsWith(scopeUrl.pathname)
+  ) return;
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) {
-        // Return cached version, but update cache in background
-        fetch(event.request).then((response) => {
-          if (response.ok) {
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, response);
-            });
-          }
-        }).catch(() => {});
-        return cached;
-      }
-      // Not in cache, fetch from network
-      return fetch(event.request).then((response) => {
-        if (!response || response.status !== 200) {
-          return response;
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+
+      try {
+        const response = await fetch(event.request);
+        if (response.ok && response.type !== 'opaque') {
+          await cache.put(event.request, response.clone());
         }
-        const responseToCache = response.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, responseToCache);
-        });
         return response;
-      }).catch(() => {
-        // Offline fallback for navigation
+      } catch {
         if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
+          const fallbackPage = requestUrl.pathname.endsWith('/roadmap.html')
+            ? './roadmap.html'
+            : './index.html';
+          const fallback = await cache.match(new URL(fallbackPage, scopeUrl));
+          if (fallback) return fallback;
         }
         return new Response('Offline', { status: 503, statusText: 'Offline' });
-      });
-    })
+      }
+    })()
   );
 });
 

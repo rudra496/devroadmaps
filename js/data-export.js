@@ -10,9 +10,41 @@ const EXPORT_KEYS = [
     'devroadmaps-challenges',
     'devroadmaps-notes',
     'devroadmaps_certifications',
+    'devroadmaps_user_study_progress_v3',
     'devroadmaps_forum',
     'color-theme'
 ];
+
+const IMPORT_ROADMAP_SLUGS = [
+    'frontend', 'backend', 'fullstack', 'ml-ai', 'devops', 'mobile', 'cybersecurity',
+    'data-engineer', 'blockchain', 'game-dev', 'embedded-iot', 'product-manager',
+    'devsecops', 'qa-engineer', 'technical-writer', 'low-code-no-code', 'cloud-architect',
+    'platform-engineer', 'sre', 'ar-vr'
+];
+
+function sanitizeImportData(input) {
+    const result = Object.create(null);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return result;
+
+    Object.entries(input).forEach(([key, value]) => {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+        const roadmapKey = /^(?:progress|tips|ratings)-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(key);
+        const allowed = EXPORT_KEYS.includes(key) || (roadmapKey && IMPORT_ROADMAP_SLUGS.includes(roadmapKey[1]));
+        if (!allowed || typeof value !== 'string' || value.length > 1024 * 1024) return;
+        if (key === 'color-theme') {
+            if (value === 'dark' || value === 'light') result[key] = value;
+            return;
+        }
+
+        try {
+            const parsed = JSON.parse(value, (property, item) =>
+                property === '__proto__' || property === 'constructor' || property === 'prototype' ? undefined : item
+            );
+            if (parsed && typeof parsed === 'object') result[key] = JSON.stringify(parsed);
+        } catch {}
+    });
+    return result;
+}
 
 function exportAllData() {
     const data = {
@@ -47,20 +79,33 @@ function exportAllData() {
 }
 
 function importAllData(file) {
+    if (!file || !/\.json$/i.test(file.name || '') || file.size > 5 * 1024 * 1024) {
+        alert('Choose a JSON backup smaller than 5 MB');
+        return;
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
         try {
             const data = JSON.parse(e.target.result);
-            if (!data.data || data.app !== 'DevRoadmaps') {
+            if (!data || typeof data !== 'object' || Array.isArray(data) ||
+                !data.data || typeof data.data !== 'object' || Array.isArray(data.data) ||
+                data.app !== 'DevRoadmaps') {
                 alert('Invalid backup file');
                 return;
             }
 
-            if (!confirm(`Import ${Object.keys(data.data).length} data items from backup dated ${new Date(data.exportedAt).toLocaleDateString()}? This will merge with your current data.`)) {
+            const safeData = sanitizeImportData(data.data);
+            const keys = Object.keys(safeData);
+            if (keys.length === 0) {
+                alert('No supported data was found in this backup');
                 return;
             }
 
-            Object.entries(data.data).forEach(([key, value]) => {
+            if (!confirm(`Import ${keys.length} data items from backup dated ${new Date(data.exportedAt).toLocaleDateString()}? This will merge with your current data.`)) {
+                return;
+            }
+
+            Object.entries(safeData).forEach(([key, value]) => {
                 localStorage.setItem(key, value);
             });
 
@@ -112,7 +157,8 @@ function renderDataManagement(containerId) {
                    'platform-engineer','sre','ar-vr'];
     let totalDone = 0;
     slugs.forEach(slug => {
-        const progress = JSON.parse(localStorage.getItem(`progress-${slug}`) || '{}');
+        const stored = readStoredJSON(`progress-${slug}`, {});
+        const progress = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
         totalDone += Object.values(progress).filter(v => v).length;
     });
 

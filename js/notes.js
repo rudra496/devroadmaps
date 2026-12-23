@@ -6,15 +6,16 @@
 const NOTES_KEY = 'devroadmaps-notes';
 
 function getNotes(roadmapSlug) {
-    try {
-        const all = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}');
-        return all[roadmapSlug] || [];
-    } catch { return []; }
+    if (!isValidRoadmapSlug(roadmapSlug)) return [];
+    const all = readStoredJSON(NOTES_KEY, {});
+    const notes = all && typeof all === 'object' && !Array.isArray(all) ? all[roadmapSlug] : [];
+    return Array.isArray(notes) ? notes.filter(note => note && typeof note === 'object' && Number.isSafeInteger(note.id)) : [];
 }
 
 function saveNote(roadmapSlug, title, content, nodeId) {
-    const all = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}');
-    if (!all[roadmapSlug]) all[roadmapSlug] = [];
+    if (!isValidRoadmapSlug(roadmapSlug)) return null;
+    const all = readStoredJSON(NOTES_KEY, {});
+    if (!Array.isArray(all[roadmapSlug])) all[roadmapSlug] = [];
 
     all[roadmapSlug].push({
         id: Date.now(),
@@ -30,8 +31,9 @@ function saveNote(roadmapSlug, title, content, nodeId) {
 }
 
 function updateNote(roadmapSlug, noteId, title, content) {
-    const all = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}');
-    if (!all[roadmapSlug]) return;
+    if (!isValidRoadmapSlug(roadmapSlug)) return;
+    const all = readStoredJSON(NOTES_KEY, {});
+    if (!Array.isArray(all[roadmapSlug])) return;
 
     const note = all[roadmapSlug].find(n => n.id === noteId);
     if (note) {
@@ -43,17 +45,17 @@ function updateNote(roadmapSlug, noteId, title, content) {
 }
 
 function deleteNote(roadmapSlug, noteId) {
-    const all = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}');
-    if (!all[roadmapSlug]) return;
+    if (!isValidRoadmapSlug(roadmapSlug)) return;
+    const all = readStoredJSON(NOTES_KEY, {});
+    if (!Array.isArray(all[roadmapSlug])) return;
 
     all[roadmapSlug] = all[roadmapSlug].filter(n => n.id !== noteId);
     localStorage.setItem(NOTES_KEY, JSON.stringify(all));
 }
 
 function getAllNotes() {
-    try {
-        return JSON.parse(localStorage.getItem(NOTES_KEY) || '{}');
-    } catch { return {}; }
+    const notes = readStoredJSON(NOTES_KEY, {});
+    return notes && typeof notes === 'object' && !Array.isArray(notes) ? notes : {};
 }
 
 function getNotesCount(roadmapSlug) {
@@ -61,22 +63,11 @@ function getNotesCount(roadmapSlug) {
 }
 
 function renderNotesPanel(roadmapSlug, containerId) {
+    if (!isValidRoadmapSlug(roadmapSlug)) return;
     const container = document.getElementById(containerId);
     if (!container) return;
 
     const notes = getNotes(roadmapSlug);
-
-    if (notes.length === 0) {
-        container.innerHTML = `
-            <div class="notes-empty">
-                <div class="notes-empty-icon">📝</div>
-                <h4>No notes yet</h4>
-                <p>Start taking notes for this roadmap!</p>
-                <button class="btn btn-sm btn-primary" onclick="showNewNoteForm('${roadmapSlug}')">+ Add Note</button>
-            </div>
-        `;
-        return;
-    }
 
     let html = `
         <div class="notes-header">
@@ -92,20 +83,23 @@ function renderNotesPanel(roadmapSlug, containerId) {
             </div>
         </div>
         <div class="notes-list">
+            ${notes.length === 0 ? '<div class="notes-empty"><div class="notes-empty-icon">📝</div><h4>No notes yet</h4><p>Start taking notes for this roadmap!</p></div>' : ''}
     `;
 
     notes.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).forEach(note => {
-        const date = new Date(note.updatedAt).toLocaleDateString();
+        const noteId = Number.isSafeInteger(note.id) ? note.id : 0;
+        const parsedDate = new Date(note.updatedAt);
+        const date = Number.isNaN(parsedDate.getTime()) ? '' : parsedDate.toLocaleDateString();
         html += `
-            <div class="note-card" data-note-id="${note.id}">
+            <div class="note-card" data-note-id="${noteId}">
                 <div class="note-card-header">
-                    <strong>${escapeHtml(note.title)}</strong>
-                    <span class="note-date">${date}</span>
+                    <strong>${escapeHTML(note.title)}</strong>
+                    <span class="note-date">${escapeHTML(date)}</span>
                 </div>
-                <p class="note-card-content">${escapeHtml(note.content)}</p>
+                <p class="note-card-content">${escapeHTML(note.content)}</p>
                 <div class="note-card-actions">
-                    <button class="btn btn-sm" onclick="editNote('${roadmapSlug}', ${note.id})">✏️ Edit</button>
-                    <button class="btn btn-sm" onclick="confirmDeleteNote('${roadmapSlug}', ${note.id})">🗑️ Delete</button>
+                    <button class="btn btn-sm" onclick="editNote('${roadmapSlug}', ${noteId})">✏️ Edit</button>
+                    <button class="btn btn-sm" onclick="confirmDeleteNote('${roadmapSlug}', ${noteId})">🗑️ Delete</button>
                 </div>
             </div>
         `;

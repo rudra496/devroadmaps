@@ -6,7 +6,7 @@
 const SKILL_AREAS = [
     { id: 'frontend', label: 'Frontend', roadmaps: ['frontend'], maxScore: 52 },
     { id: 'backend', label: 'Backend', roadmaps: ['backend'], maxScore: 50 },
-    { id: 'devops', label: 'DevOps', roadmaps: ['devops', 'devsecops', 'platform-engineer', 'sre'], maxScore: 139 },
+    { id: 'devops', label: 'DevOps', roadmaps: ['devops', 'devsecops', 'platform-engineer', 'sre'], maxScore: 148 },
     { id: 'data', label: 'Data & AI', roadmaps: ['ml-ai', 'data-engineer'], maxScore: 100 },
     { id: 'mobile', label: 'Mobile', roadmaps: ['mobile', 'ar-vr'], maxScore: 72 },
     { id: 'security', label: 'Security', roadmaps: ['cybersecurity'], maxScore: 50 },
@@ -18,10 +18,12 @@ function getSkillScores() {
     return SKILL_AREAS.map(area => {
         let total = 0;
         area.roadmaps.forEach(slug => {
-            const progress = JSON.parse(localStorage.getItem(`progress-${slug}`) || '{}');
-            total += Object.values(progress).filter(v => v).length;
+            const progress = readStoredJSON(`progress-${slug}`, {});
+            if (progress && typeof progress === 'object' && !Array.isArray(progress)) {
+                total += Object.values(progress).filter(v => v).length;
+            }
         });
-        return Math.round((total / area.maxScore) * 100);
+        return Math.min(100, Math.round((total / area.maxScore) * 100));
     });
 }
 

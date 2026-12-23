@@ -1078,7 +1078,7 @@
         }
       ],
       "children": [
-        "be-intl"
+        "be-internationalization"
       ],
       "difficulty": "Beginner"
     },
